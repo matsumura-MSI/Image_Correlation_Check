@@ -7,12 +7,13 @@
 % の二つを同一視野・同一座標系に揃え，オイルの存在領域／分布形状の一致度を定量評価する．
 % 想定環境：
 %   - MATLAB R2024b 以降
-%   - Image Processing Toolbox
-%   - （必要に応じて）Computer Vision Toolbox
+%   - Image Processing Toolbox（必須）
+%       使用関数：imresize, im2single, cpselect, imref2d, imwarp, rgb2lab
+%   - Computer Vision Toolbox は本ファイルでは不要（該当する関数の使用なし）
 % 作成者　：三觜 康弘（InovaLigo合同会社）
 % 作成日　：2025-11-10
-% 最終更新：2025-12-01
 % © 2025 InovaLigo合同会社．許可なき転載・再配布を禁ず．
+% 変更履歴は git の履歴を参照（git log / git blame）．本ヘッダは現時点の状態のみを記載する．
 
 %% 初期設定
 % ワークスペース/ figureウィンドウ/ コマンドウィンドウの初期化
