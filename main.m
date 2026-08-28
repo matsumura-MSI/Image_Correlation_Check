@@ -50,6 +50,14 @@ cfg.obsOil.thSat = 0.5;   % 彩度のしきい値（これ以下はグレーと�
 cfg.simOil.thColor = 40;  % jetカラーマップからの Lab 色差しきい値（これ以上離れたら非オイル）
 cfg.simOil.densMax = 60;  % 粒子数密度のフルスケール（CAE側のカラーバー上限と一致させること）
 
+% --- 実行の識別と閾値の固定 ---
+% tag は記録ファイル名に入る．条件を変えるたびに必ず書き換えること．
+cfg.tag = 'run01';
+
+% bestThFixed が空なら時刻0でsweepして閾値を決める（従来動作）．
+% 数値を入れるとsweepせずその値を使う．条件間で同一閾値の比較をするとき用．
+cfg.sweep.bestThFixed = [];
+
 % --- 表示制御（数値には影響しない．検証で繰り返し回すときは false）---
 cfg.show.figs    = true;  % 途中経過のfigureを表示するか（時系列ループで1周8枚出る）
 cfg.show.overlay = true;  % オーバーレイのアニメーション（1回あたり約11秒×3箇所）
@@ -214,6 +222,9 @@ maskStrong_graycut = removegrayarea(maskRed, S, im.obs_color_extract_t0, cfg.obs
 
 maskOil1 = maskStrong_graycut;
 
+% 検算値：実測マスクの画素数．実測動画が同じなら条件間で一致するはず．
+rec.maskOilN_t0 = nnz(maskOil1);
+
 % 人間は「この形状の奥にはオイルだまりがあるはず」，「他のフレームではここに油があった」という知識で補完して 油があるように感じているだけで，
 % 単一フレームの RGB 値だけ渡されたアルゴリズムからすると，「ただの暗い金属 or 影」にしか見えなくてもおかしくない．
 % 暗部が取れない＝アルゴリズムの質が悪い ではなく，「観測情報だけでは識別不能なケース」と判断する必要がある．
@@ -238,7 +249,13 @@ maskOil1 = maskStrong_graycut;
 % [各指標の意味]
 
 
-[~, ~, bestTh] = BVSweep(maskOil1, dens_sim, gset, [1500 700], 0, []);
+if isempty(cfg.sweep.bestThFixed)
+    [~, ~, bestTh] = BVSweep(maskOil1, dens_sim, gset, [1500 700], 0, []);
+else
+    bestTh = cfg.sweep.bestThFixed;
+    [~, ~, bestTh] = BVSweep(maskOil1, dens_sim, gset, [1500 700], 1, bestTh);
+    fprintf('*** 閾値を固定値 %.4f で実行 ***\n', bestTh);
+end
 
 
 %% IoUの時系列変化
@@ -306,6 +323,8 @@ maskOil1 = maskStrong_graycut;
 
 % 計算画像からオイル領域と粒子数密度を抽出
 
+rec.maskOilN(n) = nnz(maskOil1);   % 検算値（時系列）
+
 [dens_sim] = extractSimOilArea(im.sim_color_extract_t, cfg.simOil.thColor, cfg.simOil.densMax);
 
 [IoU_best, F1_best, ~] = BVSweep(maskOil1, dens_sim, gset, [1500 700], 1, bestTh);
@@ -339,6 +358,41 @@ ylabel('F1 [-]','fontname',gset.fontN,'fontsize',gset.fontS);
 set(gca,'fontname',gset.fontN,'fontsize',gset.fontS,'linewidth',gset.linwid);
 
 
+
+
+%% 実行記録の保存
+% 条件と結果を1ファイルにまとめて残す．
+% MATLABの無いPCでも中身を読めるようにJSONも併記する．
+% ★マウスでROIを選んだ場合も im.extract.pos が残るので，条件が復元できる．
+
+rec.tag         = cfg.tag;
+rec.cfg         = cfg;
+rec.extractPos  = im.extract.pos;                 % 実際に切り出した領域 [x y w h]
+rec.corrN       = size(corrPoint.sim,1);          % 対応点数
+rec.corrSimHull = [min(corrPoint.sim(:,1)) max(corrPoint.sim(:,1)) ...
+                   min(corrPoint.sim(:,2)) max(corrPoint.sim(:,2))];  % 対応点の分布範囲
+rec.imSize      = size(im.sim_t0);
+rec.bestTh      = bestTh;
+rec.TimeArr     = TimeArr;
+rec.IoUall      = IoUall;
+rec.F1all       = F1all;
+rec.lastWarn    = lastwarn;                       % 直近の警告（RadiiOfInfluence等）
+rec.matlabVer   = version;
+rec.runTime     = char(datetime('now','Format','yyyy-MM-dd HH:mm:ss'));
+
+save(sprintf('rec_%s.mat', cfg.tag), 'rec');
+
+fid = fopen(sprintf('rec_%s.json', cfg.tag), 'w', 'n', 'UTF-8');
+fprintf(fid, '%s', jsonencode(rec, 'PrettyPrint', true));
+fclose(fid);
+
+fprintf('\n=== 記録を保存しました: rec_%s.{mat,json} ===\n', cfg.tag);
+fprintf('  ROI          : [%d %d %d %d]\n', rec.extractPos);
+fprintf('  対応点       : %d 点 (x %.0f-%.0f, y %.0f-%.0f)\n', rec.corrN, rec.corrSimHull);
+fprintf('  bestTh       : %.4f\n', rec.bestTh);
+fprintf('  maskOilN(t0) : %d   ← 条件間で一致すべき検算値\n', rec.maskOilN_t0);
+fprintf('  IoU          : %s\n', mat2str(round(rec.IoUall,4)));
+fprintf('  F1           : %s\n', mat2str(round(rec.F1all,4)));
 
 
 %% Functions

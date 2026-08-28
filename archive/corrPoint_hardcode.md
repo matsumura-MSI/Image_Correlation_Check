@@ -1,4 +1,4 @@
-# corrPoint ハードコード用（main.m 貼り付け）
+ corrPoint ハードコード用（main.m 貼り付け）
 
 > **【旧版・使用しないこと】**
 > 本ファイルの26点セットは旧版です。`main.m` の `SetAdjImgPoint` で現在使用されているのは

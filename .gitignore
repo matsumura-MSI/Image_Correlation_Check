@@ -25,6 +25,7 @@ config.local.m
 *.mov
 results/
 output/
+reference/
 
 # --- MATLAB 実行時の生成物 ---
 slprj/
